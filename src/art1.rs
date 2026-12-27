@@ -267,15 +267,24 @@ impl Art1 {
     }
 
     fn train_f64(&mut self, input: &[f64]) -> Result<ResonanceResult> {
-        check_or_set_dim(&mut self.dim, input.len())?;
         let input_norm = l1_norm(input);
-        let (winner, reset_count) = select_winner_sequential(
-            &self.categories,
-            input,
-            input_norm,
-            self.config.choice_alpha,
-            self.config.vigilance,
-        );
+        let alpha = self.config.choice_alpha;
+        let vigilance = self.config.vigilance;
+        self.train_dense_with(input, |cats| {
+            select_winner_sequential(cats, input, input_norm, alpha, vigilance)
+        })
+    }
+
+    pub(crate) fn train_dense_with<F>(
+        &mut self,
+        input: &[f64],
+        selector: F,
+    ) -> Result<ResonanceResult>
+    where
+        F: FnOnce(&[Category]) -> (Option<(usize, usize, f64)>, usize),
+    {
+        check_or_set_dim(&mut self.dim, input.len())?;
+        let (winner, reset_count) = selector(&self.categories);
 
         match winner {
             Some((idx, category_id, match_score)) => {

@@ -64,9 +64,7 @@ impl ArtConfig {
                 self.choice_alpha
             )));
         }
-        if !self.learning_rate.is_finite()
-            || self.learning_rate <= 0.0
-            || self.learning_rate > 1.0
+        if !self.learning_rate.is_finite() || self.learning_rate <= 0.0 || self.learning_rate > 1.0
         {
             return Err(ArtError::Validation(format!(
                 "learning_rate must be finite and in (0, 1], got {}",
@@ -271,5 +269,80 @@ impl SplitMix64 {
             let j = (self.next_u64() as usize) % (i + 1);
             slice.swap(i, j);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_is_valid() {
+        assert!(ArtConfig::default().validate().is_ok());
+    }
+
+    #[test]
+    fn config_rejects_invalid_parameters() {
+        assert!(ArtConfig::new(-0.01, 0.1, 1.0, 8, 1).is_err());
+        assert!(ArtConfig::new(1.01, 0.1, 1.0, 8, 1).is_err());
+        assert!(ArtConfig::new(f64::NAN, 0.1, 1.0, 8, 1).is_err());
+        assert!(ArtConfig::new(0.5, 0.0, 1.0, 8, 1).is_err());
+        assert!(ArtConfig::new(0.5, f64::INFINITY, 1.0, 8, 1).is_err());
+        assert!(ArtConfig::new(0.5, 0.1, 0.0, 8, 1).is_err());
+        assert!(ArtConfig::new(0.5, 0.1, 1.1, 8, 1).is_err());
+        assert!(ArtConfig::new(0.5, 0.1, 1.0, 0, 1).is_err());
+    }
+
+    #[test]
+    fn binary_input_validation() {
+        let valid = InputVector::from_binary(vec![0, 1, 0, 1]).unwrap();
+        assert_eq!(valid.dim(), 4);
+        assert_eq!(valid.l1_norm(), 2.0);
+        assert_eq!(InputVector::from_binary(vec![]), Err(ArtError::EmptyInput));
+        assert!(matches!(
+            InputVector::from_binary(vec![0, 2, 1]),
+            Err(ArtError::InvalidValue { index: 1, .. })
+        ));
+    }
+
+    #[test]
+    fn complement_encoding_preserves_l1_norm() {
+        let raw = [0.0, 0.25, 0.6, 1.0];
+        let encoded = InputVector::complement_encode(&raw).unwrap();
+        assert_eq!(encoded.dim(), raw.len() * 2);
+        assert!((encoded.l1_norm() - raw.len() as f64).abs() <= 1e-12);
+        assert!(encoded.validate().is_ok());
+
+        assert_eq!(
+            InputVector::complement_encode(&[]),
+            Err(ArtError::EmptyInput)
+        );
+        assert!(InputVector::complement_encode(&[f64::NAN]).is_err());
+        assert!(InputVector::complement_encode(&[-0.1]).is_err());
+        assert!(InputVector::complement_encode(&[1.1]).is_err());
+    }
+
+    #[test]
+    fn from_complement_coded_enforces_invariants() {
+        assert!(InputVector::from_complement_coded(vec![0.3, 0.4, 0.7]).is_err());
+        assert!(InputVector::from_complement_coded(vec![0.3, 0.4, 0.6, 0.6]).is_err());
+        assert!(InputVector::from_complement_coded(vec![0.3, 0.7]).is_ok());
+    }
+
+    #[test]
+    fn splitmix64_is_deterministic_and_bounded() {
+        let mut a = SplitMix64::new(42);
+        let mut b = SplitMix64::new(42);
+        for _ in 0..32 {
+            assert_eq!(a.next_u64(), b.next_u64());
+            let f = a.next_f64();
+            let _ = b.next_f64();
+            assert!((0.0..1.0).contains(&f));
+        }
+        let mut items = [0, 1, 2, 3, 4, 5, 6, 7];
+        let mut items_copy = items;
+        a.shuffle(&mut items);
+        b.shuffle(&mut items_copy);
+        assert_eq!(items, items_copy);
     }
 }

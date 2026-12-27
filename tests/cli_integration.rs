@@ -50,8 +50,10 @@ fn cli_train_and_predict_round_trip_matches_across_threads() {
 
     let j1 = parse_json(std::str::from_utf8(&out1.stdout).unwrap()).unwrap();
     let j4 = parse_json(std::str::from_utf8(&out4.stdout).unwrap()).unwrap();
-    assert_eq!(j1.get("assignments"), j4.get("assignments"));
-    assert_eq!(j1.get("categories"), j4.get("categories"));
+    let a1 = j1.get("assignments").unwrap();
+    let a4 = j4.get("assignments").unwrap();
+    assert_eq!(a1, a4);
+    assert_eq!(j1.get("categories").unwrap(), j4.get("categories").unwrap());
 
     let cats_raw = dart::json_io::to_json(j1.get("categories").unwrap()).unwrap();
     let pred_req = format!(
@@ -64,7 +66,15 @@ fn cli_train_and_predict_round_trip_matches_across_threads() {
         String::from_utf8_lossy(&pred_out.stderr)
     );
     let pj = parse_json(std::str::from_utf8(&pred_out.stdout).unwrap()).unwrap();
-    assert_eq!(pj.get("assignments").unwrap().as_array().unwrap().len(), 2);
+    let pred_ids: Vec<usize> = pj
+        .get("assignments")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_usize().unwrap())
+        .collect();
+    assert_eq!(pred_ids, vec![0, 1]);
 }
 
 #[test]
@@ -97,7 +107,7 @@ fn cli_bench_and_error_paths() {
     assert_eq!(parsed.get("patterns").unwrap().as_usize().unwrap(), 64);
     assert!(parsed.get("category_count").unwrap().as_usize().unwrap() >= 1);
 
-    let bad_flag = run_cli(&["train", "--unknown"], Some("{}"));
+    let bad_flag = run_cli(&["train", "--unknown"], None);
     assert!(!bad_flag.status.success());
 
     let bad_json = run_cli(&["train", "--json"], Some("{invalid"));

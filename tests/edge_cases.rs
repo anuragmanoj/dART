@@ -20,7 +20,7 @@ fn vigilance_zero_merges_all_patterns_into_single_category() {
 }
 
 #[test]
-fn vigilance_one_requires_exact_match_for_reuse() {
+fn vigilance_one_matches_subsets_in_art1_and_exact_points_in_fuzzy() {
     let mut art1 = Art1::new(ArtConfig::new(1.0, 0.001, 1.0, 16, 1).unwrap()).unwrap();
     assert!(art1.train_binary(&[1, 0, 1, 0]).unwrap().is_new);
     let repeat = art1.train_binary(&[1, 0, 1, 0]).unwrap();
@@ -30,6 +30,13 @@ fn vigilance_one_requires_exact_match_for_reuse() {
     let diff = art1.train_binary(&[1, 0, 1, 1]).unwrap();
     assert!(diff.is_new);
     assert_eq!(diff.category_id, 1);
+
+    let mut subset_art1 = Art1::new(ArtConfig::new(1.0, 0.001, 1.0, 16, 1).unwrap()).unwrap();
+    assert!(subset_art1.train_binary(&[1, 0, 1, 0]).unwrap().is_new);
+    let subset = subset_art1.train_binary(&[1, 0, 0, 0]).unwrap();
+    assert!(!subset.is_new);
+    assert_eq!(subset.category_id, 0);
+    assert_eq!(subset.match_score, 1.0);
 
     let mut fuzzy = FuzzyArt::new(ArtConfig::new(1.0, 0.001, 1.0, 16, 1).unwrap()).unwrap();
     assert!(fuzzy.train_raw(&[0.0, 1.0, 0.5]).unwrap().is_new);

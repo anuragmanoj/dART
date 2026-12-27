@@ -68,7 +68,7 @@ struct ShardOutcome {
     scores: Vec<(f64, usize)>,
 }
 
-/// Returns a deterministic permutation of `0..len` generated with `SplitMix64`.
+/// Returns a deterministic permutation of `0..len` produced by `SplitMix64`.
 pub fn seeded_order(len: usize, seed: u64) -> Vec<usize> {
     let mut order: Vec<usize> = (0..len).collect();
     let mut rng = SplitMix64::new(seed);

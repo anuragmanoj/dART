@@ -209,14 +209,29 @@ pub struct Category {
 }
 
 impl Category {
-    /// Allocates a newly committed category initialized to `weight`.
-    pub fn new_committed(id: usize, weight: Vec<f64>) -> Self {
-        Self {
+    /// Allocates a validated newly committed category initialized to `weight`.
+    pub fn new_committed(id: usize, weight: Vec<f64>) -> Result<Self> {
+        let cat = Self {
             id,
             weight,
             committed: true,
             match_count: 1,
+        };
+        cat.validate()?;
+        Ok(cat)
+    }
+
+    /// Validates that category weights are non-empty, finite, and in `[0.0, 1.0]`.
+    pub fn validate(&self) -> Result<()> {
+        if self.weight.is_empty() {
+            return Err(ArtError::EmptyInput);
         }
+        for (index, &value) in self.weight.iter().enumerate() {
+            if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                return Err(ArtError::InvalidValue { index, value });
+            }
+        }
+        Ok(())
     }
 }
 
@@ -260,13 +275,26 @@ impl SplitMix64 {
         (self.next_u64() >> 11) as f64 * SCALE
     }
 
-    /// Shuffles `slice` in place using Fisher-Yates.
+    /// Generates an unbiased index in `0..bound` using rejection sampling.
+    pub fn next_index(&mut self, bound: usize) -> usize {
+        assert!(bound > 0, "bound must be greater than zero");
+        let b = bound as u64;
+        let threshold = b.wrapping_neg() % b;
+        loop {
+            let x = self.next_u64();
+            if x >= threshold {
+                return (x % b) as usize;
+            }
+        }
+    }
+
+    /// Shuffles `slice` in place using unbiased Fisher-Yates sampling.
     pub fn shuffle<T>(&mut self, slice: &mut [T]) {
         if slice.len() <= 1 {
             return;
         }
         for i in (1..slice.len()).rev() {
-            let j = (self.next_u64() as usize) % (i + 1);
+            let j = self.next_index(i + 1);
             slice.swap(i, j);
         }
     }
@@ -344,5 +372,28 @@ mod tests {
         a.shuffle(&mut items);
         b.shuffle(&mut items_copy);
         assert_eq!(items, items_copy);
+    }
+
+    #[test]
+    fn category_new_committed_validates_weights() {
+        assert!(Category::new_committed(0, vec![0.0, 0.5, 1.0]).is_ok());
+        assert_eq!(
+            Category::new_committed(0, vec![]),
+            Err(ArtError::EmptyInput)
+        );
+        assert!(Category::new_committed(0, vec![f64::NAN]).is_err());
+        assert!(Category::new_committed(0, vec![f64::INFINITY]).is_err());
+        assert!(Category::new_committed(0, vec![-0.01]).is_err());
+        assert!(Category::new_committed(0, vec![1.01]).is_err());
+    }
+
+    #[test]
+    fn splitmix64_next_index_stays_in_bounds() {
+        let mut rng = SplitMix64::new(7);
+        for bound in [1usize, 2, 3, 7, 13] {
+            for _ in 0..64 {
+                assert!(rng.next_index(bound) < bound);
+            }
+        }
     }
 }

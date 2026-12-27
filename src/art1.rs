@@ -23,9 +23,13 @@ pub(crate) fn choice_score(and_norm: f64, weight_norm: f64, alpha: f64) -> f64 {
 }
 
 #[inline]
-pub(crate) fn match_ratio(and_norm: f64, input_norm: f64) -> f64 {
+pub(crate) fn match_ratio(and_norm: f64, input_norm: f64, weight_norm: f64) -> f64 {
     if input_norm == 0.0 {
-        1.0
+        if weight_norm == 0.0 {
+            1.0
+        } else {
+            0.0
+        }
     } else {
         and_norm / input_norm
     }
@@ -71,7 +75,7 @@ pub(crate) fn select_winner_sequential(
         let and_norm = fuzzy_and_norm(input, &cat.weight);
         let weight_norm = l1_norm(&cat.weight);
         let choice = choice_score(and_norm, weight_norm, alpha);
-        let m_score = match_ratio(and_norm, input_norm);
+        let m_score = match_ratio(and_norm, input_norm, weight_norm);
         scores.push((choice, cat.id));
 
         if m_score >= vigilance {
@@ -381,5 +385,24 @@ mod tests {
                 actual: 2
             })
         );
+    }
+
+    #[test]
+    fn art1_zero_input_does_not_overwrite_nonzero_prototype() {
+        let mut net = Art1::new(ArtConfig::new(0.9, 0.001, 1.0, 4, 1).unwrap()).unwrap();
+        let r0 = net.train_binary(&[1, 1]).unwrap();
+        assert_eq!(r0.category_id, 0);
+
+        let r1 = net.train_binary(&[0, 0]).unwrap();
+        assert_eq!(r1.category_id, 1);
+        assert!(r1.is_new);
+        assert_eq!(r1.reset_count, 1);
+        assert_eq!(net.categories()[0].weight, vec![1.0, 1.0]);
+        assert_eq!(net.categories()[1].weight, vec![0.0, 0.0]);
+
+        let r2 = net.train_binary(&[0, 0]).unwrap();
+        assert_eq!(r2.category_id, 1);
+        assert!(!r2.is_new);
+        assert_eq!(r2.match_score, 1.0);
     }
 }

@@ -77,7 +77,9 @@ pub(crate) fn select_winner_sequential(
         if m_score >= vigilance {
             let replace = match best {
                 None => true,
-                Some((_, best_id, best_choice, _)) => ranks_higher(choice, cat.id, best_choice, best_id),
+                Some((_, best_id, best_choice, _)) => {
+                    ranks_higher(choice, cat.id, best_choice, best_id)
+                }
             };
             if replace {
                 best = Some((idx, cat.id, choice, m_score));
@@ -116,7 +118,9 @@ pub(crate) fn validate_state(
             ));
         }
         Some(0) => {
-            return Err(ArtError::Validation("dim must be greater than zero".to_string()));
+            return Err(ArtError::Validation(
+                "dim must be greater than zero".to_string(),
+            ));
         }
         Some(d) if require_even_dim && d % 2 != 0 => {
             return Err(ArtError::Validation(format!(
@@ -144,9 +148,11 @@ pub(crate) fn validate_state(
                 cat.id
             )));
         }
-        next_id = next_id.max(cat.id.checked_add(1).ok_or_else(|| {
-            ArtError::Validation("category id overflow".to_string())
-        })?);
+        next_id = next_id.max(
+            cat.id
+                .checked_add(1)
+                .ok_or_else(|| ArtError::Validation("category id overflow".to_string()))?,
+        );
     }
     Ok(next_id)
 }
@@ -317,5 +323,63 @@ impl Art1 {
             match_score,
             reset_count,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn art1_clusters_matching_and_resets_dissimilar_patterns() {
+        let mut net = Art1::new(ArtConfig::new(0.75, 0.001, 1.0, 8, 1).unwrap()).unwrap();
+        let r0 = net.train_binary(&[1, 1, 1, 0]).unwrap();
+        assert_eq!(r0.category_id, 0);
+        assert!(r0.is_new);
+
+        let r1 = net.train_binary(&[1, 1, 1, 1]).unwrap();
+        assert_eq!(r1.category_id, 0);
+        assert!(!r1.is_new);
+        assert_eq!(r1.match_score, 0.75);
+
+        let r2 = net.train_binary(&[0, 0, 0, 1]).unwrap();
+        assert_eq!(r2.category_id, 1);
+        assert!(r2.is_new);
+        assert_eq!(r2.reset_count, 1);
+
+        let pred = net.predict_binary(&[1, 1, 1, 0]).unwrap().unwrap();
+        assert_eq!(pred.category_id, 0);
+        assert_eq!(net.categories()[0].match_count, 2);
+    }
+
+    #[test]
+    fn art1_handles_zero_norm_and_capacity_limit() {
+        let mut net = Art1::new(ArtConfig::new(0.9, 0.001, 1.0, 1, 1).unwrap()).unwrap();
+        let first = net.train_binary(&[0, 0, 0]).unwrap();
+        assert!(first.is_new);
+        assert_eq!(first.match_score, 1.0);
+
+        let second = net.train_binary(&[0, 0, 0]).unwrap();
+        assert_eq!(second.category_id, 0);
+        assert!(!second.is_new);
+
+        let err = net.train_binary(&[1, 1, 1]).unwrap_err();
+        assert_eq!(err, ArtError::CapacityExceeded { max_categories: 1 });
+        assert_eq!(net.categories().len(), 1);
+    }
+
+    #[test]
+    fn art1_rejects_wrong_variant_and_dimension_mismatch() {
+        let mut net = Art1::new(ArtConfig::default()).unwrap();
+        let cc = InputVector::complement_encode(&[0.2, 0.8]).unwrap();
+        assert!(net.train(&cc).is_err());
+        net.train_binary(&[1, 0, 1]).unwrap();
+        assert_eq!(
+            net.train_binary(&[1, 0]),
+            Err(ArtError::DimensionMismatch {
+                expected: 3,
+                actual: 2
+            })
+        );
     }
 }

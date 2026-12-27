@@ -1,4 +1,6 @@
-use crate::art1::{check_dim, check_or_set_dim, l1_norm, select_winner_sequential, update_weight, validate_state};
+use crate::art1::{
+    check_dim, check_or_set_dim, l1_norm, select_winner_sequential, update_weight, validate_state,
+};
 use crate::error::{ArtError, Result};
 use crate::types::{ArtConfig, Category, InputVector, ResonanceResult};
 
@@ -148,5 +150,51 @@ impl FuzzyArt {
             match_score,
             reset_count,
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fuzzy_art_clusters_nearby_points_and_splits_distant_ones() {
+        let mut net = FuzzyArt::new(ArtConfig::new(0.8, 0.001, 1.0, 16, 42).unwrap()).unwrap();
+        let r0 = net.train_raw(&[0.1, 0.2]).unwrap();
+        assert!(r0.is_new);
+        assert_eq!(r0.category_id, 0);
+
+        let r1 = net.train_raw(&[0.12, 0.22]).unwrap();
+        assert!(!r1.is_new);
+        assert_eq!(r1.category_id, 0);
+
+        let r2 = net.train_raw(&[0.9, 0.85]).unwrap();
+        assert!(r2.is_new);
+        assert_eq!(r2.category_id, 1);
+        assert_eq!(r2.reset_count, 1);
+    }
+
+    #[test]
+    fn fuzzy_art_slow_learning_interpolates_weights() {
+        let mut net = FuzzyArt::new(ArtConfig::new(0.5, 0.001, 0.5, 8, 1).unwrap()).unwrap();
+        net.train_raw(&[0.8]).unwrap();
+        let r1 = net.train_raw(&[0.4]).unwrap();
+        assert_eq!(r1.category_id, 0);
+        // w = 0.5 * min(0.4, 0.8) + 0.5 * 0.8 = 0.6; complement = 0.5 * min(0.6, 0.2) + 0.5 * 0.2 = 0.2
+        let w = &net.categories()[0].weight;
+        assert!((w[0] - 0.6).abs() <= 1e-12);
+        assert!((w[1] - 0.2).abs() <= 1e-12);
+    }
+
+    #[test]
+    fn fuzzy_art_predict_does_not_mutate_and_validates_variant() {
+        let mut net = FuzzyArt::new(ArtConfig::new(0.95, 0.001, 1.0, 4, 1).unwrap()).unwrap();
+        net.train_raw(&[0.2, 0.3]).unwrap();
+        let before = net.categories().to_vec();
+        assert!(net.predict_raw(&[0.9, 0.9]).unwrap().is_none());
+        assert_eq!(net.categories(), before.as_slice());
+
+        let bin = InputVector::from_binary(vec![1, 0]).unwrap();
+        assert!(net.train(&bin).is_err());
     }
 }

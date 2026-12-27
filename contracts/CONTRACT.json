@@ -1,0 +1,59 @@
+{
+  "project": "dART",
+  "edition": "2021",
+  "zero_dependencies": true,
+  "passes": false,
+  "verify_cmd": "cargo test --release && python3 benchmarks/bench.py --patterns 2000 --dim 64 --vigilance 0.75 --verify",
+  "checks": [
+    {
+      "id": "domain-invariants",
+      "issue": 1,
+      "repro_cmd": "cargo test --lib types::tests",
+      "verify_cmd": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+      "passes": false
+    },
+    {
+      "id": "core-engines",
+      "issue": 2,
+      "repro_cmd": "cargo test --lib art1::tests && cargo test --lib fuzzy_art::tests",
+      "verify_cmd": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+      "passes": false
+    },
+    {
+      "id": "sharded-f2-concurrency",
+      "issue": 3,
+      "repro_cmd": "cargo test --lib async_f2::tests",
+      "verify_cmd": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+      "passes": false
+    },
+    {
+      "id": "cli-json-adapter",
+      "issue": 4,
+      "repro_cmd": "cargo test --lib json_io::tests",
+      "verify_cmd": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+      "passes": false
+    },
+    {
+      "id": "edge-determinism-suite",
+      "issue": 5,
+      "repro_cmd": "cargo test --tests",
+      "verify_cmd": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test",
+      "passes": false
+    },
+    {
+      "id": "benchmark-parity-docs",
+      "issue": 6,
+      "repro_cmd": "python3 benchmarks/bench.py --patterns 2000 --dim 64 --vigilance 0.75 --verify",
+      "verify_cmd": "cargo test --release && python3 benchmarks/bench.py --patterns 2000 --dim 64 --vigilance 0.75 --verify",
+      "passes": false
+    }
+  ],
+  "metrics": {
+    "throughput": "patterns_per_sec",
+    "latency": [
+      "p50_us",
+      "p99_us"
+    ],
+    "parity": "exact category assignment match rate (target: 1.0)"
+  }
+}

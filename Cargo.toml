@@ -1,0 +1,13 @@
+[package]
+name = "dart"
+version = "0.1.0"
+edition = "2021"
+description = "Clean-room ART-1 and Fuzzy ART clustering library with sharded F2 evaluation"
+license = "MIT"
+rust-version = "1.70"
+
+[lib]
+name = "dart"
+path = "src/lib.rs"
+
+[dependencies]

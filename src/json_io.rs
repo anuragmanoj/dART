@@ -128,7 +128,9 @@ fn write_value(value: &JsonValue, out: &mut String) -> Result<()> {
         JsonValue::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         JsonValue::Number(n) => {
             if !n.is_finite() {
-                return Err(ArtError::Json(format!("cannot serialize non-finite number {n}")));
+                return Err(ArtError::Json(format!(
+                    "cannot serialize non-finite number {n}"
+                )));
             }
             let _ = write!(out, "{n}");
         }
@@ -234,7 +236,10 @@ impl<'a> Parser<'a> {
             self.pos += expected.len();
             Ok(())
         } else {
-            Err(ArtError::Json(format!("invalid literal at byte {}", self.pos)))
+            Err(ArtError::Json(format!(
+                "invalid literal at byte {}",
+                self.pos
+            )))
         }
     }
 
@@ -279,19 +284,23 @@ impl<'a> Parser<'a> {
                                 self.expect_bytes(b"\\u")?;
                                 let low = self.parse_hex4()?;
                                 if !(0xDC00..=0xDFFF).contains(&low) {
-                                    return Err(ArtError::Json("invalid low surrogate".to_string()));
+                                    return Err(ArtError::Json(
+                                        "invalid low surrogate".to_string(),
+                                    ));
                                 }
                                 let scalar = 0x10000
                                     + (((u32::from(code) - 0xD800) << 10)
                                         | (u32::from(low) - 0xDC00));
-                                let ch = char::from_u32(scalar)
-                                    .ok_or_else(|| ArtError::Json("invalid unicode scalar".to_string()))?;
+                                let ch = char::from_u32(scalar).ok_or_else(|| {
+                                    ArtError::Json("invalid unicode scalar".to_string())
+                                })?;
                                 out.push(ch);
                             } else if (0xDC00..=0xDFFF).contains(&code) {
                                 return Err(ArtError::Json("unexpected low surrogate".to_string()));
                             } else {
-                                let ch = char::from_u32(u32::from(code))
-                                    .ok_or_else(|| ArtError::Json("invalid unicode codepoint".to_string()))?;
+                                let ch = char::from_u32(u32::from(code)).ok_or_else(|| {
+                                    ArtError::Json("invalid unicode codepoint".to_string())
+                                })?;
                                 out.push(ch);
                             }
                         }
@@ -304,7 +313,9 @@ impl<'a> Parser<'a> {
                     }
                 }
                 c if c < 0x20 => {
-                    return Err(ArtError::Json("unescaped control character in string".to_string()));
+                    return Err(ArtError::Json(
+                        "unescaped control character in string".to_string(),
+                    ));
                 }
                 _ => {
                     let rest = std::str::from_utf8(&self.bytes[self.pos..])
@@ -339,7 +350,10 @@ impl<'a> Parser<'a> {
         if self.peek() == Some(b'.') {
             self.pos += 1;
             if !matches!(self.peek(), Some(b'0'..=b'9')) {
-                return Err(ArtError::Json(format!("invalid fraction at byte {}", self.pos)));
+                return Err(ArtError::Json(format!(
+                    "invalid fraction at byte {}",
+                    self.pos
+                )));
             }
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
@@ -351,7 +365,10 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
             }
             if !matches!(self.peek(), Some(b'0'..=b'9')) {
-                return Err(ArtError::Json(format!("invalid exponent at byte {}", self.pos)));
+                return Err(ArtError::Json(format!(
+                    "invalid exponent at byte {}",
+                    self.pos
+                )));
             }
             while matches!(self.peek(), Some(b'0'..=b'9')) {
                 self.pos += 1;
@@ -385,7 +402,12 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                     return Ok(JsonValue::Array(items));
                 }
-                _ => return Err(ArtError::Json(format!("expected ',' or ']' at {}", self.pos))),
+                _ => {
+                    return Err(ArtError::Json(format!(
+                        "expected ',' or ']' at {}",
+                        self.pos
+                    )))
+                }
             }
         }
     }
@@ -401,7 +423,10 @@ impl<'a> Parser<'a> {
         loop {
             self.skip_ws();
             if self.peek() != Some(b'"') {
-                return Err(ArtError::Json(format!("expected string key at {}", self.pos)));
+                return Err(ArtError::Json(format!(
+                    "expected string key at {}",
+                    self.pos
+                )));
             }
             let key = self.parse_string()?;
             self.skip_ws();
@@ -418,7 +443,12 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                     return Ok(JsonValue::Object(entries));
                 }
-                _ => return Err(ArtError::Json(format!("expected ',' or '}}' at {}", self.pos))),
+                _ => {
+                    return Err(ArtError::Json(format!(
+                        "expected ',' or '}}' at {}",
+                        self.pos
+                    )))
+                }
             }
         }
     }
@@ -428,9 +458,18 @@ impl<'a> Parser<'a> {
 pub fn config_to_json(cfg: &ArtConfig) -> JsonValue {
     JsonValue::Object(vec![
         ("vigilance".to_string(), JsonValue::Number(cfg.vigilance)),
-        ("choice_alpha".to_string(), JsonValue::Number(cfg.choice_alpha)),
-        ("learning_rate".to_string(), JsonValue::Number(cfg.learning_rate)),
-        ("max_categories".to_string(), JsonValue::Number(cfg.max_categories as f64)),
+        (
+            "choice_alpha".to_string(),
+            JsonValue::Number(cfg.choice_alpha),
+        ),
+        (
+            "learning_rate".to_string(),
+            JsonValue::Number(cfg.learning_rate),
+        ),
+        (
+            "max_categories".to_string(),
+            JsonValue::Number(cfg.max_categories as f64),
+        ),
         ("seed".to_string(), JsonValue::Number(cfg.seed as f64)),
     ])
 }
@@ -475,7 +514,10 @@ pub fn category_to_json(cat: &Category) -> JsonValue {
             JsonValue::Array(cat.weight.iter().copied().map(JsonValue::Number).collect()),
         ),
         ("committed".to_string(), JsonValue::Bool(cat.committed)),
-        ("match_count".to_string(), JsonValue::Number(cat.match_count as f64)),
+        (
+            "match_count".to_string(),
+            JsonValue::Number(cat.match_count as f64),
+        ),
     ])
 }
 
@@ -512,10 +554,19 @@ pub fn category_from_json(value: &JsonValue) -> Result<Category> {
 /// Converts a [`ResonanceResult`] into JSON.
 pub fn resonance_to_json(res: &ResonanceResult) -> JsonValue {
     JsonValue::Object(vec![
-        ("category_id".to_string(), JsonValue::Number(res.category_id as f64)),
+        (
+            "category_id".to_string(),
+            JsonValue::Number(res.category_id as f64),
+        ),
         ("is_new".to_string(), JsonValue::Bool(res.is_new)),
-        ("match_score".to_string(), JsonValue::Number(res.match_score)),
-        ("reset_count".to_string(), JsonValue::Number(res.reset_count as f64)),
+        (
+            "match_score".to_string(),
+            JsonValue::Number(res.match_score),
+        ),
+        (
+            "reset_count".to_string(),
+            JsonValue::Number(res.reset_count as f64),
+        ),
     ])
 }
 
@@ -524,5 +575,65 @@ pub fn optional_resonance_to_json(res: &Option<ResonanceResult>) -> JsonValue {
     match res {
         Some(r) => resonance_to_json(r),
         None => JsonValue::Null,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_round_trips_escapes_and_unicode() {
+        let obj = JsonValue::Object(vec![
+            (
+                "text".to_string(),
+                JsonValue::String("a\"b\\c\n\t\u{0007}".to_string()),
+            ),
+            ("num".to_string(), JsonValue::Number(0.75)),
+            ("flag".to_string(), JsonValue::Bool(true)),
+            ("empty".to_string(), JsonValue::Null),
+            (
+                "arr".to_string(),
+                JsonValue::Array(vec![JsonValue::Number(1.0), JsonValue::Number(2.0)]),
+            ),
+        ]);
+        let encoded = to_json(&obj).unwrap();
+        let decoded = parse_json(&encoded).unwrap();
+        assert_eq!(obj, decoded);
+
+        assert_eq!(
+            parse_json(r#""\u0041""#).unwrap(),
+            JsonValue::String("A".to_string())
+        );
+        assert_eq!(
+            parse_json(r#""\uD83D\uDE00""#).unwrap(),
+            JsonValue::String("😀".to_string())
+        );
+    }
+
+    #[test]
+    fn json_rejects_malformed_deep_and_non_finite_values() {
+        assert!(parse_json("true false").is_err());
+        assert!(parse_json("[1,2,]").is_err());
+        assert!(parse_json("01").is_err());
+        assert!(parse_json(r#""\uD800""#).is_err());
+        assert!(parse_json("\"\n\"").is_err());
+        let deep = "[".repeat(MAX_JSON_DEPTH + 2) + &"]".repeat(MAX_JSON_DEPTH + 2);
+        assert!(parse_json(&deep).is_err());
+        assert!(to_json(&JsonValue::Number(f64::NAN)).is_err());
+        assert!(to_json(&JsonValue::Number(f64::INFINITY)).is_err());
+    }
+
+    #[test]
+    fn domain_json_codecs_validate_invariants() {
+        let cfg = ArtConfig::new(0.8, 0.01, 0.5, 32, 99).unwrap();
+        assert_eq!(config_from_json(&config_to_json(&cfg)).unwrap(), cfg);
+        let bad_cfg = parse_json(r#"{"vigilance": 1.5}"#).unwrap();
+        assert!(config_from_json(&bad_cfg).is_err());
+
+        let cat = Category::new_committed(3, vec![0.2, 0.8]).unwrap();
+        assert_eq!(category_from_json(&category_to_json(&cat)).unwrap(), cat);
+        let bad_cat = parse_json(r#"{"id": 0, "weight": [1.5]}"#).unwrap();
+        assert!(category_from_json(&bad_cat).is_err());
     }
 }

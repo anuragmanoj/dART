@@ -177,7 +177,7 @@ pub fn select_winner_sharded(
         return reduce_outcomes(&[outcome], categories.len());
     }
 
-    let chunk_size = categories.len().div_ceil(effective_threads);
+    let chunk_size = (categories.len() - 1) / effective_threads + 1;
     let outcomes: Vec<ShardOutcome> =
         thread::scope(|scope| {
             let mut handles = Vec::with_capacity(effective_threads);
@@ -236,7 +236,7 @@ fn predict_dense_batch_sharded(
             .collect());
     }
 
-    let chunk_size = patterns.len().div_ceil(effective_threads);
+    let chunk_size = (patterns.len() - 1) / effective_threads + 1;
     let mut results = Vec::with_capacity(patterns.len());
     let chunk_results: Vec<Vec<Option<ResonanceResult>>> = thread::scope(|scope| {
         let mut handles = Vec::with_capacity(effective_threads);

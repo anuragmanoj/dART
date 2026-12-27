@@ -12,7 +12,7 @@ class DartCliAdapter:
     """Thin wrapper around the compiled `dart` binary JSON interface."""
 
     def __init__(self, binary_path: str | Path) -> None:
-        self.binary_path = Path(binary_path)
+        self.binary_path = Path(binary_path).resolve()
 
     def _run_json(self, subcommand: str, payload: dict[str, Any]) -> dict[str, Any]:
         proc = subprocess.run(

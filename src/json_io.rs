@@ -6,13 +6,12 @@ use crate::types::{ArtConfig, Category, ResonanceResult};
 /// Maximum nesting depth permitted during JSON parsing.
 pub const MAX_JSON_DEPTH: usize = 64;
 
-const MAX_EXACT_JSON_INT: f64 = ((1u64 << 53) - 1) as f64;
-
-/// Minimal RFC 8259 JSON value representation.
+/// Minimal RFC 8259 JSON value representation preserving exact unsigned integer lexemes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonValue {
     Null,
     Bool(bool),
+    Integer(u64),
     Number(f64),
     String(String),
     Array(Vec<JsonValue>),
@@ -28,23 +27,23 @@ impl JsonValue {
         }
     }
 
-    /// Returns the inner finite `f64` if this value is a number.
+    /// Returns the inner finite `f64` if this value is an integer or floating-point number.
     pub fn as_f64(&self) -> Result<f64> {
         match self {
+            Self::Integer(v) => Ok(*v as f64),
             Self::Number(v) if v.is_finite() => Ok(*v),
             _ => Err(ArtError::Json("expected finite number".to_string())),
         }
     }
 
-    /// Returns the inner exact non-negative integer as `u64` (up to `2^53 - 1`).
+    /// Returns the inner exact non-negative integer lexeme as `u64`.
     pub fn as_u64(&self) -> Result<u64> {
-        let v = self.as_f64()?;
-        if v < 0.0 || v.fract() != 0.0 || v > MAX_EXACT_JSON_INT {
-            return Err(ArtError::Json(format!(
-                "expected exact non-negative integer, got {v}"
-            )));
+        match self {
+            Self::Integer(v) => Ok(*v),
+            _ => Err(ArtError::Json(
+                "expected exact non-negative integer".to_string(),
+            )),
         }
-        Ok(v as u64)
     }
 
     /// Returns the inner exact non-negative integer as `usize`.
@@ -126,6 +125,9 @@ fn write_value(value: &JsonValue, out: &mut String) -> Result<()> {
     match value {
         JsonValue::Null => out.push_str("null"),
         JsonValue::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        JsonValue::Integer(u) => {
+            let _ = write!(out, "{u}");
+        }
         JsonValue::Number(n) => {
             if !n.is_finite() {
                 return Err(ArtError::Json(format!(
@@ -222,7 +224,7 @@ impl<'a> Parser<'a> {
             Some(b'"') => self.parse_string().map(JsonValue::String),
             Some(b'[') => self.parse_array(depth + 1),
             Some(b'{') => self.parse_object(depth + 1),
-            Some(b'-') | Some(b'0'..=b'9') => self.parse_number().map(JsonValue::Number),
+            Some(b'-') | Some(b'0'..=b'9') => self.parse_number(),
             Some(b) => Err(ArtError::Json(format!(
                 "unexpected byte '{}' at {}",
                 b as char, self.pos
@@ -247,7 +249,13 @@ impl<'a> Parser<'a> {
         if self.pos + 4 > self.bytes.len() {
             return Err(ArtError::Json("truncated unicode escape".to_string()));
         }
-        let slice = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
+        let raw = &self.bytes[self.pos..self.pos + 4];
+        if !raw.iter().all(u8::is_ascii_hexdigit) {
+            return Err(ArtError::Json(
+                "invalid unicode escape hex digit".to_string(),
+            ));
+        }
+        let slice = std::str::from_utf8(raw)
             .map_err(|_| ArtError::Json("invalid unicode escape bytes".to_string()))?;
         self.pos += 4;
         u16::from_str_radix(slice, 16)
@@ -332,9 +340,10 @@ impl<'a> Parser<'a> {
         Err(ArtError::Json("unterminated string".to_string()))
     }
 
-    fn parse_number(&mut self) -> Result<f64> {
+    fn parse_number(&mut self) -> Result<JsonValue> {
         let start = self.pos;
-        if self.peek() == Some(b'-') {
+        let is_negative = self.peek() == Some(b'-');
+        if is_negative {
             self.pos += 1;
         }
         match self.peek() {
@@ -347,7 +356,9 @@ impl<'a> Parser<'a> {
             }
             _ => return Err(ArtError::Json(format!("invalid number at byte {start}"))),
         }
+        let mut is_float = false;
         if self.peek() == Some(b'.') {
+            is_float = true;
             self.pos += 1;
             if !matches!(self.peek(), Some(b'0'..=b'9')) {
                 return Err(ArtError::Json(format!(
@@ -360,6 +371,7 @@ impl<'a> Parser<'a> {
             }
         }
         if matches!(self.peek(), Some(b'e' | b'E')) {
+            is_float = true;
             self.pos += 1;
             if matches!(self.peek(), Some(b'+' | b'-')) {
                 self.pos += 1;
@@ -376,13 +388,18 @@ impl<'a> Parser<'a> {
         }
         let s = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| ArtError::Json("invalid number bytes".to_string()))?;
+        if !is_negative && !is_float {
+            if let Ok(int_val) = s.parse::<u64>() {
+                return Ok(JsonValue::Integer(int_val));
+            }
+        }
         let val: f64 = s
             .parse()
             .map_err(|_| ArtError::Json(format!("cannot parse number '{s}'")))?;
         if !val.is_finite() {
             return Err(ArtError::Json(format!("number overflowed f64: '{s}'")));
         }
-        Ok(val)
+        Ok(JsonValue::Number(val))
     }
 
     fn parse_array(&mut self, depth: usize) -> Result<JsonValue> {
@@ -468,9 +485,9 @@ pub fn config_to_json(cfg: &ArtConfig) -> JsonValue {
         ),
         (
             "max_categories".to_string(),
-            JsonValue::Number(cfg.max_categories as f64),
+            JsonValue::Integer(cfg.max_categories as u64),
         ),
-        ("seed".to_string(), JsonValue::Number(cfg.seed as f64)),
+        ("seed".to_string(), JsonValue::Integer(cfg.seed)),
     ])
 }
 
@@ -508,7 +525,7 @@ pub fn config_from_json(value: &JsonValue) -> Result<ArtConfig> {
 /// Converts a [`Category`] into JSON.
 pub fn category_to_json(cat: &Category) -> JsonValue {
     JsonValue::Object(vec![
-        ("id".to_string(), JsonValue::Number(cat.id as f64)),
+        ("id".to_string(), JsonValue::Integer(cat.id as u64)),
         (
             "weight".to_string(),
             JsonValue::Array(cat.weight.iter().copied().map(JsonValue::Number).collect()),
@@ -516,7 +533,7 @@ pub fn category_to_json(cat: &Category) -> JsonValue {
         ("committed".to_string(), JsonValue::Bool(cat.committed)),
         (
             "match_count".to_string(),
-            JsonValue::Number(cat.match_count as f64),
+            JsonValue::Integer(cat.match_count),
         ),
     ])
 }
@@ -556,7 +573,7 @@ pub fn resonance_to_json(res: &ResonanceResult) -> JsonValue {
     JsonValue::Object(vec![
         (
             "category_id".to_string(),
-            JsonValue::Number(res.category_id as f64),
+            JsonValue::Integer(res.category_id as u64),
         ),
         ("is_new".to_string(), JsonValue::Bool(res.is_new)),
         (
@@ -565,7 +582,7 @@ pub fn resonance_to_json(res: &ResonanceResult) -> JsonValue {
         ),
         (
             "reset_count".to_string(),
-            JsonValue::Number(res.reset_count as f64),
+            JsonValue::Integer(res.reset_count as u64),
         ),
     ])
 }
@@ -594,7 +611,7 @@ mod tests {
             ("empty".to_string(), JsonValue::Null),
             (
                 "arr".to_string(),
-                JsonValue::Array(vec![JsonValue::Number(1.0), JsonValue::Number(2.0)]),
+                JsonValue::Array(vec![JsonValue::Integer(1), JsonValue::Integer(2)]),
             ),
         ]);
         let encoded = to_json(&obj).unwrap();
@@ -628,6 +645,9 @@ mod tests {
     fn domain_json_codecs_validate_invariants() {
         let cfg = ArtConfig::new(0.8, 0.01, 0.5, 32, 99).unwrap();
         assert_eq!(config_from_json(&config_to_json(&cfg)).unwrap(), cfg);
+        assert!(parse_json(r#""\u+041""#).is_err());
+        let rounded = parse_json("[1.0000000000000001]").unwrap();
+        assert!(rounded.as_binary_vec().is_err());
         let bad_cfg = parse_json(r#"{"vigilance": 1.5}"#).unwrap();
         assert!(config_from_json(&bad_cfg).is_err());
 

@@ -5,6 +5,25 @@ use crate::error::{ArtError, Result};
 use crate::fuzzy_art::FuzzyArt;
 use crate::types::{Category, InputVector, ResonanceResult, SplitMix64};
 
+/// Upper bound on concurrent scoped workers to prevent thread exhaustion.
+pub const MAX_SHARD_THREADS: usize = 64;
+
+/// Splits `0..len` into `shards` contiguous ranges distributing remainders evenly.
+pub(crate) fn shard_ranges(len: usize, shards: usize) -> Vec<(usize, usize)> {
+    let count = shards.max(1).min(len.max(1));
+    let base = len / count;
+    let rem = len % count;
+    let mut ranges = Vec::with_capacity(count);
+    let mut start = 0usize;
+    for i in 0..count {
+        let size = base + usize::from(i < rem);
+        let end = start + size;
+        ranges.push((start, end));
+        start = end;
+    }
+    ranges
+}
+
 /// Candidate evaluation produced by an F2 category shard.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct F2Candidate {
@@ -170,28 +189,38 @@ pub fn select_winner_sharded(
     }
 
     let max_useful_threads = (categories.len() / cfg.min_categories_per_shard.max(1)).max(1);
-    let effective_threads = cfg.threads.max(1).min(max_useful_threads);
+    let effective_threads = cfg
+        .threads
+        .clamp(1, MAX_SHARD_THREADS)
+        .min(max_useful_threads);
 
     if effective_threads <= 1 {
         let outcome = evaluate_shard(categories, 0, input, input_norm, alpha, vigilance);
         return reduce_outcomes(&[outcome], categories.len());
     }
 
-    let chunk_size = (categories.len() - 1) / effective_threads + 1;
-    let outcomes: Vec<ShardOutcome> =
-        thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(effective_threads);
-            for (shard_idx, chunk) in categories.chunks(chunk_size).enumerate() {
-                let offset = shard_idx * chunk_size;
-                handles.push(scope.spawn(move || {
-                    evaluate_shard(chunk, offset, input, input_norm, alpha, vigilance)
-                }));
+    let ranges = shard_ranges(categories.len(), effective_threads);
+    let outcomes: Vec<ShardOutcome> = thread::scope(|scope| {
+        let mut pending = Vec::with_capacity(ranges.len());
+        for (start, end) in ranges {
+            let chunk = &categories[start..end];
+            match thread::Builder::new().spawn_scoped(scope, move || {
+                evaluate_shard(chunk, start, input, input_norm, alpha, vigilance)
+            }) {
+                Ok(handle) => pending.push(Ok(handle)),
+                Err(_) => pending.push(Err(evaluate_shard(
+                    chunk, start, input, input_norm, alpha, vigilance,
+                ))),
             }
-            handles
-                .into_iter()
-                .map(|h| h.join().expect("F2 shard worker panicked"))
-                .collect()
-        });
+        }
+        pending
+            .into_iter()
+            .map(|item| match item {
+                Ok(h) => h.join().expect("F2 shard worker panicked"),
+                Err(outcome) => outcome,
+            })
+            .collect()
+    });
 
     reduce_outcomes(&outcomes, categories.len())
 }
@@ -218,9 +247,9 @@ fn predict_dense_batch_sharded(
     if patterns.is_empty() {
         return Ok(Vec::new());
     }
-    let effective_threads = threads.max(1).min(patterns.len());
-    if effective_threads <= 1 || patterns.len() < 4 {
-        return Ok(patterns
+    let effective_threads = threads.clamp(1, MAX_SHARD_THREADS).min(patterns.len());
+    let eval_chunk = |chunk: &[Vec<f64>]| -> Vec<Option<ResonanceResult>> {
+        chunk
             .iter()
             .map(|p| {
                 let norm = l1_norm(p);
@@ -233,34 +262,29 @@ fn predict_dense_batch_sharded(
                     reset_count,
                 })
             })
-            .collect());
+            .collect()
+    };
+    if effective_threads <= 1 || patterns.len() < 4 {
+        return Ok(eval_chunk(patterns));
     }
 
-    let chunk_size = (patterns.len() - 1) / effective_threads + 1;
+    let ranges = shard_ranges(patterns.len(), effective_threads);
     let mut results = Vec::with_capacity(patterns.len());
     let chunk_results: Vec<Vec<Option<ResonanceResult>>> = thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(effective_threads);
-        for chunk in patterns.chunks(chunk_size) {
-            handles.push(scope.spawn(move || {
-                chunk
-                    .iter()
-                    .map(|p| {
-                        let norm = l1_norm(p);
-                        let out = evaluate_shard(categories, 0, p, norm, alpha, vigilance);
-                        let (win, reset_count) = reduce_outcomes(&[out], categories.len());
-                        win.map(|w| ResonanceResult {
-                            category_id: w.category_id,
-                            is_new: false,
-                            match_score: w.match_score,
-                            reset_count,
-                        })
-                    })
-                    .collect::<Vec<_>>()
-            }));
+        let mut pending = Vec::with_capacity(ranges.len());
+        for (start, end) in ranges {
+            let chunk = &patterns[start..end];
+            match thread::Builder::new().spawn_scoped(scope, move || eval_chunk(chunk)) {
+                Ok(handle) => pending.push(Ok(handle)),
+                Err(_) => pending.push(Err(eval_chunk(chunk))),
+            }
         }
-        handles
+        pending
             .into_iter()
-            .map(|h| h.join().expect("batch prediction worker panicked"))
+            .map(|item| match item {
+                Ok(h) => h.join().expect("batch prediction worker panicked"),
+                Err(part) => part,
+            })
             .collect()
     });
     for part in chunk_results {
@@ -455,5 +479,17 @@ mod tests {
             predict_fuzzy_batch_sharded(&net, &raw_patterns, ShardedConfig::new(4, 1).unwrap())
                 .unwrap();
         assert_eq!(seq, par);
+    }
+
+    #[test]
+    fn shard_ranges_distribute_remainder_evenly() {
+        assert_eq!(shard_ranges(10, 3), vec![(0, 4), (4, 7), (7, 10)]);
+        for &(start, end) in &shard_ranges(10, 3) {
+            assert!(end - start >= 3);
+        }
+        assert_eq!(
+            shard_ranges(5, 8),
+            vec![(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]
+        );
     }
 }

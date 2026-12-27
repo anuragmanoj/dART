@@ -123,7 +123,10 @@ fn evaluate_shard(
     }
 }
 
-fn reduce_outcomes(outcomes: &[ShardOutcome], total_categories: usize) -> (Option<F2Candidate>, usize) {
+fn reduce_outcomes(
+    outcomes: &[ShardOutcome],
+    total_categories: usize,
+) -> (Option<F2Candidate>, usize) {
     let mut winner: Option<F2Candidate> = None;
     for outcome in outcomes {
         if let Some(cand) = outcome.best_passing {
@@ -175,19 +178,20 @@ pub fn select_winner_sharded(
     }
 
     let chunk_size = categories.len().div_ceil(effective_threads);
-    let outcomes: Vec<ShardOutcome> = thread::scope(|scope| {
-        let mut handles = Vec::with_capacity(effective_threads);
-        for (shard_idx, chunk) in categories.chunks(chunk_size).enumerate() {
-            let offset = shard_idx * chunk_size;
-            handles.push(scope.spawn(move || {
-                evaluate_shard(chunk, offset, input, input_norm, alpha, vigilance)
-            }));
-        }
-        handles
-            .into_iter()
-            .map(|h| h.join().expect("F2 shard worker panicked"))
-            .collect()
-    });
+    let outcomes: Vec<ShardOutcome> =
+        thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(effective_threads);
+            for (shard_idx, chunk) in categories.chunks(chunk_size).enumerate() {
+                let offset = shard_idx * chunk_size;
+                handles.push(scope.spawn(move || {
+                    evaluate_shard(chunk, offset, input, input_norm, alpha, vigilance)
+                }));
+            }
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("F2 shard worker panicked"))
+                .collect()
+        });
 
     reduce_outcomes(&outcomes, categories.len())
 }
@@ -280,8 +284,12 @@ pub fn train_art1_sharded(
             let alpha = net.config().choice_alpha;
             let vigilance = net.config().vigilance;
             net.train_dense_with(&dense, |cats| {
-                let (win, resets) = select_winner_sharded(cats, &dense, norm, alpha, vigilance, cfg);
-                (win.map(|w| (w.slice_index, w.category_id, w.match_score)), resets)
+                let (win, resets) =
+                    select_winner_sharded(cats, &dense, norm, alpha, vigilance, cfg);
+                (
+                    win.map(|w| (w.slice_index, w.category_id, w.match_score)),
+                    resets,
+                )
             })
         }
         InputVector::ComplementCoded(_) => Err(ArtError::Validation(
@@ -305,7 +313,10 @@ pub fn train_fuzzy_sharded(
             let vigilance = net.config().vigilance;
             net.train_dense_with(dense, |cats| {
                 let (win, resets) = select_winner_sharded(cats, dense, norm, alpha, vigilance, cfg);
-                (win.map(|w| (w.slice_index, w.category_id, w.match_score)), resets)
+                (
+                    win.map(|w| (w.slice_index, w.category_id, w.match_score)),
+                    resets,
+                )
             })
         }
         InputVector::Binary(_) => Err(ArtError::Validation(
@@ -356,4 +367,93 @@ pub fn predict_fuzzy_batch_sharded(
         net.config().vigilance,
         cfg.threads,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::ArtConfig;
+
+    #[test]
+    fn sharded_config_validates_positive_bounds() {
+        assert!(ShardedConfig::new(0, 1).is_err());
+        assert!(ShardedConfig::new(2, 0).is_err());
+        assert!(ShardedConfig::new(2, 1).is_ok());
+    }
+
+    #[test]
+    fn sharded_matches_sequential_across_threads_and_shuffled_order() {
+        let mut rng = SplitMix64::new(123);
+        let cfg = ArtConfig::new(0.75, 0.001, 1.0, 64, 123).unwrap();
+        let mut seq = Art1::new(cfg.clone()).unwrap();
+        let mut sharded = Art1::new(cfg).unwrap();
+        let sharded_cfg = ShardedConfig::new(4, 1).unwrap();
+
+        for _ in 0..80 {
+            let pat: Vec<u8> = (0..16).map(|_| (rng.next_u64() & 1) as u8).collect();
+            let input = InputVector::from_binary(pat).unwrap();
+            let r_seq = seq.train(&input).unwrap();
+            let r_sharded = train_art1_sharded(&mut sharded, &input, sharded_cfg).unwrap();
+            assert_eq!(r_seq, r_sharded);
+        }
+        assert_eq!(seq.categories(), sharded.categories());
+
+        // Permute storage order and confirm lowest category_id still wins ties identically.
+        let mut shuffled = seq.categories().to_vec();
+        let order = seeded_order(shuffled.len(), 99);
+        shuffled = order.into_iter().map(|i| shuffled[i].clone()).collect();
+        let probe: Vec<f64> = vec![
+            1.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0,
+        ];
+        let norm = l1_norm(&probe);
+        let (w1, r1) = select_winner_sharded(
+            &shuffled,
+            &probe,
+            norm,
+            0.001,
+            0.75,
+            ShardedConfig::new(1, 1).unwrap(),
+        );
+        let (w4, r4) = select_winner_sharded(
+            &shuffled,
+            &probe,
+            norm,
+            0.001,
+            0.75,
+            ShardedConfig::new(4, 1).unwrap(),
+        );
+        let (w_seq, r_seq) =
+            crate::art1::select_winner_sequential(seq.categories(), &probe, norm, 0.001, 0.75);
+        assert_eq!(
+            w1.map(|w| (w.category_id, w.match_score)),
+            w4.map(|w| (w.category_id, w.match_score))
+        );
+        assert_eq!(
+            w4.map(|w| (w.category_id, w.match_score)),
+            w_seq.map(|(_, id, s)| (id, s))
+        );
+        assert_eq!(r1, r4);
+        assert_eq!(r4, r_seq);
+    }
+
+    #[test]
+    fn sharded_fuzzy_batch_predict_matches_single_thread() {
+        let mut rng = SplitMix64::new(77);
+        let cfg = ArtConfig::new(0.75, 0.001, 1.0, 64, 77).unwrap();
+        let mut net = FuzzyArt::new(cfg).unwrap();
+        let mut raw_patterns = Vec::new();
+        for _ in 0..40 {
+            let pat: Vec<f64> = (0..8).map(|_| rng.next_f64()).collect();
+            net.train_raw(&pat).unwrap();
+            raw_patterns.push(pat);
+        }
+        let seq: Vec<_> = raw_patterns
+            .iter()
+            .map(|p| net.predict_raw(p).unwrap())
+            .collect();
+        let par =
+            predict_fuzzy_batch_sharded(&net, &raw_patterns, ShardedConfig::new(4, 1).unwrap())
+                .unwrap();
+        assert_eq!(seq, par);
+    }
 }

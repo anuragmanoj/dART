@@ -18,36 +18,36 @@
       "categories": 1481,
       "train": {
         "python": {
-          "elapsed_us": 3517516.1249935627,
-          "p50_us": 1741.9169889762998,
-          "p99_us": 3554.375027306378,
-          "patterns_per_sec": 568.5830367028268
+          "elapsed_us": 3181431.2919741496,
+          "p50_us": 1581.749995239079,
+          "p99_us": 3160.8749995939434,
+          "patterns_per_sec": 628.6478683495174
         },
         "rust_1t": {
-          "elapsed_us": 42653.667,
-          "patterns_per_sec": 46889.286213070496,
-          "p50_us": 21.208000000000002,
-          "p99_us": 41.125
+          "elapsed_us": 42696.917,
+          "patterns_per_sec": 46841.78953716963,
+          "p50_us": 21.375,
+          "p99_us": 41.417
         },
         "rust_4t": {
-          "elapsed_us": 116317.625,
-          "patterns_per_sec": 17194.298800375265,
-          "p50_us": 52.583,
-          "p99_us": 148.083
+          "elapsed_us": 90849.375,
+          "patterns_per_sec": 22014.460748904436,
+          "p50_us": 45.708,
+          "p99_us": 78.625
         }
       },
       "predict": {
         "python": {
-          "elapsed_us": 8673346.54199658,
-          "patterns_per_sec": 230.5915012522497
+          "elapsed_us": 6259831.084054895,
+          "patterns_per_sec": 319.4974390114807
         },
         "rust_1t": {
-          "elapsed_us": 84311.375,
-          "patterns_per_sec": 23721.591540880458
+          "elapsed_us": 82058.042,
+          "patterns_per_sec": 24372.991985355926
         },
         "rust_4t": {
-          "elapsed_us": 21031.125,
-          "patterns_per_sec": 95097.14767992677
+          "elapsed_us": 21167.666,
+          "patterns_per_sec": 94483.72815406289
         }
       },
       "parity": {
@@ -56,44 +56,44 @@
         "predict_py_vs_rust_1t": 1.0,
         "predict_rust_1t_vs_4t": 1.0
       },
-      "speedup_train_1t_vs_python": 82.46691017195691,
-      "speedup_predict_mt_vs_python": 412.4052584917155
+      "speedup_train_1t_vs_python": 74.51196750280938,
+      "speedup_predict_mt_vs_python": 295.72608921809774
     },
     {
       "mode": "fuzzy",
       "categories": 1350,
       "train": {
         "python": {
-          "elapsed_us": 7101120.000006631,
-          "p50_us": 3616.8330116197467,
-          "p99_us": 6926.0839954949915,
-          "patterns_per_sec": 281.64571222541406
+          "elapsed_us": 6404205.582977738,
+          "p50_us": 3173.207980580628,
+          "p99_us": 6368.291040416807,
+          "patterns_per_sec": 312.29478412060405
         },
         "rust_1t": {
-          "elapsed_us": 100995.875,
-          "patterns_per_sec": 19802.788975292307,
+          "elapsed_us": 101636.834,
+          "patterns_per_sec": 19677.90535466699,
           "p50_us": 52.292,
-          "p99_us": 94.66600000000001
+          "p99_us": 96.125
         },
         "rust_4t": {
-          "elapsed_us": 115697.667,
-          "patterns_per_sec": 17286.433269220546,
-          "p50_us": 55.417,
-          "p99_us": 131.042
+          "elapsed_us": 114495.25,
+          "patterns_per_sec": 17467.973562222014,
+          "p50_us": 56.083,
+          "p99_us": 94.25
         }
       },
       "predict": {
         "python": {
-          "elapsed_us": 14083038.249984384,
-          "patterns_per_sec": 142.01480990809762
+          "elapsed_us": 12379021.000000648,
+          "patterns_per_sec": 161.56366484877077
         },
         "rust_1t": {
-          "elapsed_us": 188427.959,
-          "patterns_per_sec": 10614.136090069309
+          "elapsed_us": 187533.375,
+          "patterns_per_sec": 10664.76833790252
         },
         "rust_4t": {
-          "elapsed_us": 48857.75,
-          "patterns_per_sec": 40935.1638174087
+          "elapsed_us": 59499.75,
+          "patterns_per_sec": 33613.58661170845
         }
       },
       "parity": {
@@ -102,8 +102,8 @@
         "predict_py_vs_rust_1t": 1.0,
         "predict_rust_1t_vs_4t": 1.0
       },
-      "speedup_train_1t_vs_python": 70.31099042417952,
-      "speedup_predict_mt_vs_python": 288.24573890497174
+      "speedup_train_1t_vs_python": 63.01067566683293,
+      "speedup_predict_mt_vs_python": 208.0516472758398
     }
   ]
 }

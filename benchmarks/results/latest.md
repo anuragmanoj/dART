@@ -5,18 +5,18 @@
 
 | Mode | Stage | Impl | Patterns/s | p50 (µs) | p99 (µs) | Cats |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| art1 | train | Python | 568.6 | 1741.92 | 3554.38 | 1481 |
-| art1 | train | Rust 1T | 46,889.3 | 21.21 | 41.12 | 1481 |
-| art1 | train | Rust 4T | 17,194.3 | 52.58 | 148.08 | 1481 |
-| art1 | predict | Python | 230.6 | — | — | 1481 |
-| art1 | predict | Rust 1T | 23,721.6 | — | — | 1481 |
-| art1 | predict | Rust 4T | 95,097.1 | — | — | 1481 |
-| fuzzy | train | Python | 281.6 | 3616.83 | 6926.08 | 1350 |
-| fuzzy | train | Rust 1T | 19,802.8 | 52.29 | 94.67 | 1350 |
-| fuzzy | train | Rust 4T | 17,286.4 | 55.42 | 131.04 | 1350 |
-| fuzzy | predict | Python | 142.0 | — | — | 1350 |
-| fuzzy | predict | Rust 1T | 10,614.1 | — | — | 1350 |
-| fuzzy | predict | Rust 4T | 40,935.2 | — | — | 1350 |
+| art1 | train | Python | 628.6 | 1581.75 | 3160.87 | 1481 |
+| art1 | train | Rust 1T | 46,841.8 | 21.38 | 41.42 | 1481 |
+| art1 | train | Rust 4T | 22,014.5 | 45.71 | 78.62 | 1481 |
+| art1 | predict | Python | 319.5 | — | — | 1481 |
+| art1 | predict | Rust 1T | 24,373.0 | — | — | 1481 |
+| art1 | predict | Rust 4T | 94,483.7 | — | — | 1481 |
+| fuzzy | train | Python | 312.3 | 3173.21 | 6368.29 | 1350 |
+| fuzzy | train | Rust 1T | 19,677.9 | 52.29 | 96.12 | 1350 |
+| fuzzy | train | Rust 4T | 17,468.0 | 56.08 | 94.25 | 1350 |
+| fuzzy | predict | Python | 161.6 | — | — | 1350 |
+| fuzzy | predict | Rust 1T | 10,664.8 | — | — | 1350 |
+| fuzzy | predict | Rust 4T | 33,613.6 | — | — | 1350 |
 
 ## Parity Verification
 

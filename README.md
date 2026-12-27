@@ -47,8 +47,8 @@ python3 benchmarks/bench.py --patterns 2000 --dim 64 --vigilance 0.75 --verify
 
 | Mode | Python (pat/s) | Rust 1T (pat/s) | Rust 4T (pat/s) | Rust 1T p50/p99 (µs) | Categories |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| art1 | 569 | 46,889 | 17,194 | 21.21 / 41.12 | 1481 |
-| fuzzy | 282 | 19,803 | 17,286 | 52.29 / 94.67 | 1350 |
+| art1 | 629 | 46,842 | 22,014 | 21.38 / 41.42 | 1481 |
+| fuzzy | 312 | 19,678 | 17,468 | 52.29 / 96.12 | 1350 |
 
 Exact parity verified (`1.0000` match rate for `category_id`, `is_new`, and `reset_count` across Python, Rust 1T, and Rust 4T). See [benchmarks/results/latest.md](benchmarks/results/latest.md) for train and predict breakdowns.
 

@@ -91,6 +91,14 @@ class DartCliAdapter:
         )
 
 
+def _sum_ltr(values: list[float]) -> float:
+    """Plain left-to-right IEEE-754 accumulation matching Rust iterator sum()."""
+    acc = 0.0
+    for value in values:
+        acc += value
+    return acc
+
+
 def _match_ratio(and_norm: float, input_norm: float, weight_norm: float) -> float:
     if input_norm == 0.0:
         return 1.0 if weight_norm == 0.0 else 0.0
@@ -128,12 +136,15 @@ class PythonArtBaseline:
     def _select_winner(self, vec: list[float]) -> tuple[int | None, float, int]:
         if not self.weights:
             return None, 1.0, 0
-        input_norm = sum(vec)
+        input_norm = _sum_ltr(vec)
         scores: list[tuple[float, int]] = []
         best: tuple[int, float, float] | None = None
         for cid, weight in enumerate(self.weights):
-            and_norm = sum(a if a < b else b for a, b in zip(vec, weight))
-            w_norm = sum(weight)
+            and_norm = 0.0
+            w_norm = 0.0
+            for a, b in zip(vec, weight):
+                and_norm += a if a < b else b
+                w_norm += b
             choice = and_norm / (self.alpha + w_norm)
             m_score = _match_ratio(and_norm, input_norm, w_norm)
             scores.append((choice, cid))

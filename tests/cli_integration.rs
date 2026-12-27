@@ -57,7 +57,7 @@ fn cli_train_and_predict_round_trip_matches_across_threads() {
 
     let cats_raw = dart::json_io::to_json(j1.get("categories").unwrap()).unwrap();
     let pred_req = format!(
-        r#"{{"mode":"art1","config":{{"vigilance":0.75,"choice_alpha":0.001,"learning_rate":1.0,"max_categories":32,"seed":42}},"dim":4,"categories":{cats_raw},"threads":2,"patterns":[[1,1,1,0],[0,0,0,1]]}}"#
+        r#"{{"mode":"art1","config":{{"vigilance":0.75,"choice_alpha":0.001,"learning_rate":1.0,"max_categories":32,"seed":42}},"dim":4,"categories":{cats_raw},"threads":2,"patterns":[[1,1,0,0],[0,0,0,1],[1,1,1,0]]}}"#
     );
     let pred_out = run_cli(&["predict", "--json"], Some(&pred_req));
     assert!(
@@ -66,15 +66,18 @@ fn cli_train_and_predict_round_trip_matches_across_threads() {
         String::from_utf8_lossy(&pred_out.stderr)
     );
     let pj = parse_json(std::str::from_utf8(&pred_out.stdout).unwrap()).unwrap();
-    let pred_ids: Vec<usize> = pj
+    let pred_ids: Vec<Option<usize>> = pj
         .get("assignments")
         .unwrap()
         .as_array()
         .unwrap()
         .iter()
-        .map(|v| v.as_usize().unwrap())
+        .map(|v| match v {
+            dart::JsonValue::Null => None,
+            other => Some(other.as_usize().unwrap()),
+        })
         .collect();
-    assert_eq!(pred_ids, vec![0, 1]);
+    assert_eq!(pred_ids, vec![Some(0), Some(1), None]);
 }
 
 #[test]

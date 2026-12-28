@@ -406,9 +406,22 @@ impl<'a> Parser<'a> {
         }
         let s = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| ArtError::Json("invalid number bytes".to_string()))?;
-        if !is_negative && !is_float {
-            if let Ok(int_val) = s.parse::<u64>() {
+        if !is_float {
+            if !is_negative {
+                let int_val = s
+                    .parse::<u64>()
+                    .map_err(|_| ArtError::Json(format!("integer out of u64 range: '{s}'")))?;
                 return Ok(JsonValue::Integer(int_val));
+            }
+            let mag = s[1..].parse::<u64>().map_err(|_| {
+                ArtError::Json(format!(
+                    "negative integer '{s}' exceeds exact f64 precision limit (-{MAX_EXACT_F64_INT})"
+                ))
+            })?;
+            if mag > MAX_EXACT_F64_INT {
+                return Err(ArtError::Json(format!(
+                    "negative integer '{s}' exceeds exact f64 precision limit (-{MAX_EXACT_F64_INT})"
+                )));
             }
         }
         let val: f64 = s

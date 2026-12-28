@@ -194,10 +194,14 @@ fn deep_oversized_and_malformed_json_inputs_are_bounded() {
     }
     assert!(parse_json(&deep_obj).is_err());
 
-    // Exact boundary at MAX_EXACT_F64_INT succeeds; one past fails in as_f64 while preserving as_u64.
+    // Exact boundary at +/- MAX_EXACT_F64_INT succeeds; one past fails while preserving positive as_u64.
     let exact = parse_json(&MAX_EXACT_F64_INT.to_string()).unwrap();
     assert_eq!(exact.as_f64().unwrap(), MAX_EXACT_F64_INT as f64);
     assert_eq!(exact.as_u64().unwrap(), MAX_EXACT_F64_INT);
+
+    let exact_neg = parse_json(&format!("-{MAX_EXACT_F64_INT}")).unwrap();
+    assert_eq!(exact_neg.as_f64().unwrap(), -(MAX_EXACT_F64_INT as f64));
+    assert!(parse_json(&format!("-{}", MAX_EXACT_F64_INT + 1)).is_err());
 
     let lossy = parse_json(&(MAX_EXACT_F64_INT + 1).to_string()).unwrap();
     assert!(lossy.as_f64().is_err());
@@ -206,6 +210,7 @@ fn deep_oversized_and_malformed_json_inputs_are_bounded() {
     let max_u64 = parse_json(&u64::MAX.to_string()).unwrap();
     assert!(max_u64.as_f64().is_err());
     assert_eq!(max_u64.as_u64().unwrap(), u64::MAX);
+    assert!(parse_json("18446744073709551616").is_err());
 
     // Non-binary and malformed binary arrays.
     for payload in [

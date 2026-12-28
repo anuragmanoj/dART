@@ -102,7 +102,10 @@ impl InputVector {
         if values.is_empty() {
             return Err(ArtError::EmptyInput);
         }
-        let mut encoded = Vec::with_capacity(values.len() * 2);
+        let encoded_len = values.len().checked_mul(2).ok_or_else(|| {
+            ArtError::Validation("input dimension overflow during complement encoding".to_string())
+        })?;
+        let mut encoded = Vec::with_capacity(encoded_len);
         for (index, &value) in values.iter().enumerate() {
             if !value.is_finite() || !(0.0..=1.0).contains(&value) {
                 return Err(ArtError::InvalidValue { index, value });

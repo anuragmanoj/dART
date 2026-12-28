@@ -197,7 +197,7 @@ fn cmd_train(args: &[String]) -> Result<()> {
             let total_us = start.elapsed().as_secs_f64() * 1_000_000.0;
             let dim_v = net
                 .dim()
-                .map(|d| JsonValue::Number(d as f64))
+                .map(|d| JsonValue::Integer(d as u64))
                 .unwrap_or(JsonValue::Null);
             let cats_v = JsonValue::Array(net.categories().iter().map(category_to_json).collect());
             (dim_v, cats_v, total_us)
@@ -222,7 +222,7 @@ fn cmd_train(args: &[String]) -> Result<()> {
             let total_us = start.elapsed().as_secs_f64() * 1_000_000.0;
             let dim_v = net
                 .dim()
-                .map(|d| JsonValue::Number(d as f64))
+                .map(|d| JsonValue::Integer(d as u64))
                 .unwrap_or(JsonValue::Null);
             let cats_v = JsonValue::Array(net.categories().iter().map(category_to_json).collect());
             (dim_v, cats_v, total_us)
@@ -234,17 +234,17 @@ fn cmd_train(args: &[String]) -> Result<()> {
     let assignments = JsonValue::Array(
         results
             .iter()
-            .map(|r| JsonValue::Number(r.category_id as f64))
+            .map(|r| JsonValue::Integer(r.category_id as u64))
             .collect(),
     );
     let out = JsonValue::Object(vec![
         ("mode".to_string(), JsonValue::String(mode.to_string())),
         ("config".to_string(), config_to_json(&cfg)),
         ("dim".to_string(), dim_json),
-        ("threads".to_string(), JsonValue::Number(threads as f64)),
+        ("threads".to_string(), JsonValue::Integer(threads as u64)),
         (
             "category_count".to_string(),
-            JsonValue::Number(cat_count as f64),
+            JsonValue::Integer(cat_count as u64),
         ),
         ("assignments".to_string(), assignments),
         (
@@ -339,17 +339,17 @@ fn cmd_predict(args: &[String]) -> Result<()> {
             .iter()
             .map(|item| {
                 item.as_ref()
-                    .map(|r| JsonValue::Number(r.category_id as f64))
+                    .map(|r| JsonValue::Integer(r.category_id as u64))
                     .unwrap_or(JsonValue::Null)
             })
             .collect(),
     );
     let out = JsonValue::Object(vec![
         ("mode".to_string(), JsonValue::String(mode.to_string())),
-        ("threads".to_string(), JsonValue::Number(threads as f64)),
+        ("threads".to_string(), JsonValue::Integer(threads as u64)),
         (
             "category_count".to_string(),
-            JsonValue::Number(cat_count as f64),
+            JsonValue::Integer(cat_count as u64),
         ),
         ("assignments".to_string(), assignments),
         (
@@ -521,12 +521,12 @@ fn cmd_bench(args: &[String]) -> Result<()> {
 
     let out = JsonValue::Object(vec![
         ("mode".to_string(), JsonValue::String(mode)),
-        ("patterns".to_string(), JsonValue::Number(count as f64)),
-        ("dim".to_string(), JsonValue::Number(dim as f64)),
-        ("threads".to_string(), JsonValue::Number(threads as f64)),
+        ("patterns".to_string(), JsonValue::Integer(count as u64)),
+        ("dim".to_string(), JsonValue::Integer(dim as u64)),
+        ("threads".to_string(), JsonValue::Integer(threads as u64)),
         (
             "category_count".to_string(),
-            JsonValue::Number(cat_count as f64),
+            JsonValue::Integer(cat_count as u64),
         ),
         ("config".to_string(), config_to_json(&cfg)),
         (

@@ -73,6 +73,12 @@ impl ShardedConfig {
                 "threads must be greater than zero".to_string(),
             ));
         }
+        if self.threads > MAX_SHARD_THREADS {
+            return Err(ArtError::Validation(format!(
+                "threads must be at most {MAX_SHARD_THREADS}, got {}",
+                self.threads
+            )));
+        }
         if self.min_categories_per_shard == 0 {
             return Err(ArtError::Validation(
                 "min_categories_per_shard must be greater than zero".to_string(),
@@ -402,6 +408,8 @@ mod tests {
     fn sharded_config_validates_positive_bounds() {
         assert!(ShardedConfig::new(0, 1).is_err());
         assert!(ShardedConfig::new(2, 0).is_err());
+        assert!(ShardedConfig::new(MAX_SHARD_THREADS + 1, 1).is_err());
+        assert!(ShardedConfig::new(MAX_SHARD_THREADS, 1).is_ok());
         assert!(ShardedConfig::new(2, 1).is_ok());
     }
 

@@ -6,6 +6,12 @@ use crate::types::{ArtConfig, Category, ResonanceResult};
 /// Maximum nesting depth permitted during JSON parsing.
 pub const MAX_JSON_DEPTH: usize = 64;
 
+/// Maximum input payload size in bytes accepted by [`parse_json`].
+pub const MAX_JSON_BYTES: usize = 64 * 1024 * 1024;
+
+/// Maximum integer exactly representable in IEEE-754 `f64` (`2^53`).
+pub const MAX_EXACT_F64_INT: u64 = 1u64 << 53;
+
 /// Minimal RFC 8259 JSON value representation preserving exact unsigned integer lexemes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonValue {
@@ -27,10 +33,17 @@ impl JsonValue {
         }
     }
 
-    /// Returns the inner finite `f64` if this value is an integer or floating-point number.
+    /// Returns the inner finite `f64` if this value is an exact-precision integer or finite float.
     pub fn as_f64(&self) -> Result<f64> {
         match self {
-            Self::Integer(v) => Ok(*v as f64),
+            Self::Integer(v) => {
+                if *v > MAX_EXACT_F64_INT {
+                    return Err(ArtError::Json(format!(
+                        "integer {v} exceeds exact f64 precision limit ({MAX_EXACT_F64_INT})"
+                    )));
+                }
+                Ok(*v as f64)
+            }
             Self::Number(v) if v.is_finite() => Ok(*v),
             _ => Err(ArtError::Json("expected finite number".to_string())),
         }
@@ -97,8 +110,13 @@ impl JsonValue {
     }
 }
 
-/// Parses a JSON string into a [`JsonValue`], rejecting trailing data and excessive depth.
+/// Parses a JSON string into a [`JsonValue`], rejecting oversized payloads, trailing data, and excessive depth.
 pub fn parse_json(input: &str) -> Result<JsonValue> {
+    if input.len() > MAX_JSON_BYTES {
+        return Err(ArtError::Json(format!(
+            "json payload exceeds maximum size of {MAX_JSON_BYTES} bytes"
+        )));
+    }
     let mut parser = Parser {
         bytes: input.as_bytes(),
         pos: 0,
@@ -388,9 +406,22 @@ impl<'a> Parser<'a> {
         }
         let s = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|_| ArtError::Json("invalid number bytes".to_string()))?;
-        if !is_negative && !is_float {
-            if let Ok(int_val) = s.parse::<u64>() {
+        if !is_float {
+            if !is_negative {
+                let int_val = s
+                    .parse::<u64>()
+                    .map_err(|_| ArtError::Json(format!("integer out of u64 range: '{s}'")))?;
                 return Ok(JsonValue::Integer(int_val));
+            }
+            let mag = s[1..].parse::<u64>().map_err(|_| {
+                ArtError::Json(format!(
+                    "negative integer '{s}' exceeds exact f64 precision limit (-{MAX_EXACT_F64_INT})"
+                ))
+            })?;
+            if mag > MAX_EXACT_F64_INT {
+                return Err(ArtError::Json(format!(
+                    "negative integer '{s}' exceeds exact f64 precision limit (-{MAX_EXACT_F64_INT})"
+                )));
             }
         }
         let val: f64 = s
@@ -403,6 +434,9 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_array(&mut self, depth: usize) -> Result<JsonValue> {
+        if depth > MAX_JSON_DEPTH {
+            return Err(ArtError::Json("maximum nesting depth exceeded".to_string()));
+        }
         self.pos += 1; // '['
         let mut items = Vec::new();
         self.skip_ws();
@@ -430,6 +464,9 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_object(&mut self, depth: usize) -> Result<JsonValue> {
+        if depth > MAX_JSON_DEPTH {
+            return Err(ArtError::Json("maximum nesting depth exceeded".to_string()));
+        }
         self.pos += 1; // '{'
         let mut entries = Vec::new();
         self.skip_ws();

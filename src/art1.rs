@@ -19,11 +19,23 @@ pub(crate) fn fuzzy_and_norm(input: &[f64], weight: &[f64]) -> f64 {
 
 #[inline]
 pub(crate) fn choice_score(and_norm: f64, weight_norm: f64, alpha: f64) -> f64 {
-    and_norm / (alpha + weight_norm)
+    let denom = alpha + weight_norm;
+    if !and_norm.is_finite() || !denom.is_finite() || denom <= 0.0 {
+        return 0.0;
+    }
+    let score = and_norm / denom;
+    if score.is_finite() {
+        score
+    } else {
+        0.0
+    }
 }
 
 #[inline]
 pub(crate) fn match_ratio(and_norm: f64, input_norm: f64, weight_norm: f64) -> f64 {
+    if !and_norm.is_finite() || !input_norm.is_finite() || !weight_norm.is_finite() {
+        return 0.0;
+    }
     if input_norm == 0.0 {
         if weight_norm == 0.0 {
             1.0
@@ -31,7 +43,12 @@ pub(crate) fn match_ratio(and_norm: f64, input_norm: f64, weight_norm: f64) -> f
             0.0
         }
     } else {
-        and_norm / input_norm
+        let ratio = and_norm / input_norm;
+        if ratio.is_finite() {
+            ratio
+        } else {
+            0.0
+        }
     }
 }
 
@@ -51,7 +68,12 @@ pub(crate) fn update_weight(weight: &mut [f64], input: &[f64], learning_rate: f6
 
 #[inline]
 pub(crate) fn ranks_higher(score_a: f64, id_a: usize, score_b: f64, id_b: usize) -> bool {
-    score_a > score_b || (score_a == score_b && id_a < id_b)
+    match (score_a.is_finite(), score_b.is_finite()) {
+        (true, true) => score_a > score_b || (score_a == score_b && id_a < id_b),
+        (true, false) => true,
+        (false, true) => false,
+        (false, false) => id_a < id_b,
+    }
 }
 
 /// Evaluates all categories sequentially and returns `(winner, reset_count)`.
